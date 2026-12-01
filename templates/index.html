@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>SIGAE WEB - Pronto Atendimento</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 p-6">
+    <div class="max-w-7xl mx-auto space-y-6">
+        
+        <!-- Cabeçalho -->
+        <div class="flex justify-between items-center bg-white p-5 rounded-xl shadow-sm border">
+            <div>
+                <h1 class="text-2xl font-bold text-blue-900">SIGAE WEB</h1>
+                <p class="text-sm text-slate-500">Sistema Inteligente de Gerenciamento de Atendimentos de Emergência</p>
+            </div>
+            <div class="flex gap-3">
+                <form action="/popular" method="POST">
+                    <button class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg text-sm font-semibold">
+                        + Popular Cenário de Teste
+                    </button>
+                </form>
+                <form action="/chamar" method="POST">
+                    <button class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg font-bold shadow">
+                        📢 Chamar Próximo Paciente
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Mensagens de Feedback -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for cat, msg in messages %}
+              <div class="p-4 rounded-lg font-medium {{ 'bg-red-100 text-red-800 border border-red-300' if cat == 'erro' else 'bg-emerald-100 text-emerald-800 border border-emerald-300' }}">
+                {{ msg }}
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <!-- Painel de Totais -->
+        <div class="grid grid-cols-2 md:grid-cols-6 gap-4">
+            <div class="bg-white p-4 rounded-xl border text-center">
+                <div class="text-2xl font-bold text-amber-600">{{ totais['Aguardando'] }}</div>
+                <div class="text-xs text-slate-500 uppercase">Aguardando</div>
+            </div>
+            <div class="bg-white p-4 rounded-xl border text-center">
+                <div class="text-2xl font-bold text-blue-600">{{ totais['Em atendimento'] }}</div>
+                <div class="text-xs text-slate-500 uppercase">Em Atendimento</div>
+            </div>
+            <div class="bg-white p-4 rounded-xl border text-center">
+                <div class="text-2xl font-bold text-emerald-600">{{ totais['Concluído'] }}</div>
+                <div class="text-xs text-slate-500 uppercase">Concluídos</div>
+            </div>
+            <div class="bg-white p-4 rounded-xl border text-center">
+                <div class="text-2xl font-bold text-red-600">{{ totais['Cancelado'] }}</div>
+                <div class="text-xs text-slate-500 uppercase">Cancelados</div>
+            </div>
+            <div class="bg-white p-4 rounded-xl border text-center">
+                <div class="text-2xl font-bold text-teal-600">{{ totais['Medicos_Disp'] }}</div>
+                <div class="text-xs text-slate-500 uppercase">Médicos Livres</div>
+            </div>
+            <div class="bg-white p-4 rounded-xl border text-center">
+                <div class="text-2xl font-bold text-slate-600">{{ totais['Medicos_Ocup'] }}</div>
+                <div class="text-xs text-slate-500 uppercase">Médicos Ocupados/Indisp.</div>
+            </div>
+        </div>
+
+        <!-- Cadastros Rápidos -->
+        <div class="grid md:grid-cols-2 gap-6">
+            <!-- Triagem Paciente -->
+            <div class="bg-white p-5 rounded-xl border shadow-sm">
+                <h2 class="font-bold text-lg mb-3">1. Cadastro e Triagem de Paciente</h2>
+                <form action="/paciente/novo" method="POST" class="flex gap-2">
+                    <input type="text" name="nome" placeholder="Nome do paciente" required class="border rounded-lg px-3 py-2 flex-1">
+                    <select name="risco" class="border rounded-lg px-3 py-2">
+                        {% for k, v in niveis.items() %}
+                            <option value="{{ k }}">{{ v }}</option>
+                        {% endfor %}
+                    </select>
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700">Cadastrar</button>
+                </form>
+            </div>
+
+            <!-- Cadastro Médico -->
+            <div class="bg-white p-5 rounded-xl border shadow-sm">
+                <h2 class="font-bold text-lg mb-3">2. Cadastro de Médico Clínico</h2>
+                <form action="/medico/novo" method="POST" class="flex gap-2">
+                    <input type="text" name="nome" placeholder="Nome do médico" required class="border rounded-lg px-3 py-2 flex-1">
+                    <input type="text" name="crm" placeholder="CRM fictício" required class="border rounded-lg px-3 py-2 w-36">
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700">Cadastrar</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Fila de Prioridade e Consultórios -->
+        <div class="grid md:grid-cols-2 gap-6">
+            <!-- Fila Min-Heap -->
+            <div class="bg-white p-5 rounded-xl border shadow-sm">
+                <h2 class="font-bold text-lg mb-3">Fila de Espera (Ordem do Min-Heap)</h2>
+                <div class="space-y-2">
+                    {% for p in fila %}
+                    <div class="flex justify-between items-center p-3 bg-slate-50 rounded-lg border">
+                        <div>
+                            <span class="font-bold">#{{ p.id }} {{ p.nome }}</span>
+                            <div class="text-xs text-slate-500">{{ niveis[p.risco] }} | Chegada: {{ p.horario_chegada }}</div>
+                        </div>
+                        <div class="flex gap-1">
+                            <form action="/paciente/reclassificar/{{ p.id }}" method="POST" class="flex gap-1">
+                                <select name="novo_risco" class="text-xs border rounded px-1">
+                                    {% for k, v in niveis.items() %}
+                                        <option value="{{ k }}" {{ 'selected' if k == p.risco else '' }}>Risco {{ k }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button class="bg-amber-500 text-white text-xs px-2 py-1 rounded">Alterar</button>
+                            </form>
+                            <form action="/paciente/cancelar/{{ p.id }}" method="POST" onsubmit="return confirm('Cancelar atendimento?')">
+                                <button class="bg-red-500 text-white text-xs px-2 py-1 rounded">X</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-slate-400">Nenhum paciente na fila.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Em Atendimento -->
+            <div class="bg-white p-5 rounded-xl border shadow-sm">
+                <h2 class="font-bold text-lg mb-3">Consultórios (Em Atendimento)</h2>
+                <div class="space-y-2">
+                    {% for p in em_atendimento %}
+                    <div class="p-3 bg-blue-50 rounded-lg border border-blue-200 flex justify-between items-center">
+                        <div>
+                            <div class="font-bold text-blue-900">Paciente #{{ p.id }}: {{ p.nome }}</div>
+                            <div class="text-xs text-blue-700">Médico: {{ medicos_dict[p.medico_id].nome }} | Início: {{ p.horario_inicio_atendimento }}</div>
+                        </div>
+                        <div class="flex gap-1">
+                            <form action="/atendimento/concluir/{{ p.id }}" method="POST">
+                                <button class="bg-emerald-600 text-white text-xs px-2 py-1 rounded font-semibold">Concluir</button>
+                            </form>
+                            <form action="/atendimento/desfazer/{{ p.id }}" method="POST" onsubmit="return confirm('Desfazer chamada?')">
+                                <button class="bg-slate-500 text-white text-xs px-2 py-1 rounded">Desfazer</button>
+                            </form>
+                            <form action="/paciente/cancelar/{{ p.id }}" method="POST" onsubmit="return confirm('Cancelar consulta?')">
+                                <button class="bg-red-500 text-white text-xs px-2 py-1 rounded">Cancelar</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-slate-400">Nenhum atendimento em andamento.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Médicos e Histórico -->
+        <div class="grid md:grid-cols-2 gap-6">
+            <!-- Lista de Médicos -->
+            <div class="bg-white p-5 rounded-xl border shadow-sm">
+                <h2 class="font-bold text-lg mb-3">Quadro de Médicos</h2>
+                <table class="w-full text-sm text-left">
+                    <thead class="text-xs uppercase bg-slate-100">
+                        <tr>
+                            <th class="p-2">ID</th>
+                            <th class="p-2">Médico</th>
+                            <th class="p-2">Concluídas</th>
+                            <th class="p-2">Status</th>
+                            <th class="p-2">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in medicos %}
+                        <tr class="border-b">
+                            <td class="p-2">#{{ m.id }}</td>
+                            <td class="p-2">{{ m.nome }}<div class="text-xs text-slate-400">{{ m.crm }}</div></td>
+                            <td class="p-2 font-semibold">{{ m.consultas_concluidas }}</td>
+                            <td class="p-2">
+                                <span class="px-2 py-0.5 rounded text-xs font-semibold
+                                    {{ 'bg-emerald-100 text-emerald-700' if m.situacao == 'Disponível' else ('bg-blue-100 text-blue-700' if m.situacao == 'Em atendimento' else 'bg-slate-200 text-slate-600') }}">
+                                    {{ m.situacao }}
+                                </span>
+                            </td>
+                            <td class="p-2">
+                                {% if m.situacao == 'Em atendimento' %}
+                                    <span class="text-xs text-slate-400">Ocupado (#{{ m.paciente_atual_id }})</span>
+                                {% else %}
+                                <form action="/medico/status/{{ m.id }}" method="POST">
+                                    <input type="hidden" name="situacao" value="{{ 'Indisponível' if m.situacao == 'Disponível' else 'Disponível' }}">
+                                    <button class="bg-slate-600 text-white text-xs px-2 py-1 rounded">
+                                        {{ 'Tornar indisponível' if m.situacao == 'Disponível' else 'Tornar disponível' }}
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="p-2 text-slate-400">Nenhum médico cadastrado.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Busca por ID -->
+            <div class="bg-white p-5 rounded-xl border shadow-sm">
+                <h2 class="font-bold text-lg mb-3">Consulta por ID (Tabela Hash)</h2>
+                <form action="/" method="GET" class="flex gap-2 mb-3">
+                    <input type="number" name="busca_id" min="1" placeholder="ID do paciente" class="border rounded-lg px-3 py-2 flex-1">
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold">Buscar</button>
+                </form>
+                {% if paciente_buscado %}
+                <div class="p-3 bg-slate-50 rounded-lg border text-sm space-y-1">
+                    <div class="font-bold">#{{ paciente_buscado.id }} {{ paciente_buscado.nome }}</div>
+                    <div>Risco: {{ niveis[paciente_buscado.risco] }}</div>
+                    <div>Chegada: {{ paciente_buscado.horario_chegada }}</div>
+                    <div>Situação: <b>{{ paciente_buscado.situacao }}</b></div>
+                    {% if paciente_buscado.medico_id %}
+                    <div>Médico: {{ medicos_dict[paciente_buscado.medico_id].nome }}</div>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Concluídos -->
+        <div class="bg-white p-5 rounded-xl border shadow-sm">
+            <h2 class="font-bold text-lg mb-3">Atendimentos Concluídos</h2>
+            <div class="space-y-1 text-sm">
+                {% for p in concluidos %}
+                <div class="p-2 bg-emerald-50 rounded border border-emerald-200">#{{ p.id }} {{ p.nome }} - {{ niveis[p.risco] }}</div>
+                {% else %}
+                <p class="text-slate-400">Nenhum atendimento concluído.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Histórico por chegada -->
+        <div class="bg-white p-5 rounded-xl border shadow-sm">
+            <h2 class="font-bold text-lg mb-3">Histórico por Chegada (Lista Duplamente Ligada)</h2>
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs uppercase bg-slate-100">
+                    <tr><th class="p-2">ID</th><th class="p-2">Paciente</th><th class="p-2">Risco</th><th class="p-2">Chegada</th><th class="p-2">Situação</th></tr>
+                </thead>
+                <tbody>
+                    {% for p in todos_pacientes %}
+                    <tr class="border-b">
+                        <td class="p-2">#{{ p.id }}</td>
+                        <td class="p-2">{{ p.nome }}</td>
+                        <td class="p-2">{{ niveis[p.risco] }}</td>
+                        <td class="p-2">{{ p.horario_chegada }}</td>
+                        <td class="p-2">{{ p.situacao }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="p-2 text-slate-400">Sem registros.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>
